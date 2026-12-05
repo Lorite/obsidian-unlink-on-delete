@@ -29,3 +29,88 @@
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 }
+
+.unlink-on-delete-open {
+	cursor: pointer;
+}
+
+/* One row per deleted file: its name, four single-choice toggles, the repoint target. */
+.unlink-on-delete-rows {
+	margin-top: var(--size-4-3);
+}
+
+.unlink-on-delete-row {
+	display: flex;
+	align-items: center;
+	padding: var(--size-4-2) 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.unlink-on-delete-name {
+	flex: none;
+	width: 140px;
+	padding-right: var(--size-4-2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+}
+
+.unlink-on-delete-toggles {
+	display: flex;
+	flex: none;
+	gap: 2px;
+}
+
+.unlink-on-delete-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 38px;
+	height: 32px;
+	padding: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: var(--interactive-normal);
+	color: var(--text-normal);
+	cursor: pointer;
+}
+
+.unlink-on-delete-toggle:first-child {
+	border-radius: var(--radius-s) 0 0 var(--radius-s);
+}
+
+.unlink-on-delete-toggle:last-child {
+	border-radius: 0 var(--radius-s) var(--radius-s) 0;
+}
+
+.unlink-on-delete-toggle.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.unlink-on-delete-toggle .svg-icon {
+	width: 18px;
+	height: 18px;
+}
+
+.unlink-on-delete-arrow {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.unlink-on-delete-target {
+	flex: 1;
+	min-width: 0;
+	margin-left: var(--size-4-3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+	color: var(--link-color);
+}
+
+/* Apply on the left, "Don't modify these links" on the right. */
+.modal-button-container.unlink-on-delete-buttons {
+	justify-content: space-between;
+}

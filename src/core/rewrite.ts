@@ -1,5 +1,11 @@
 import { App, Notice, TFile, moment } from "obsidian";
-import type { FoundReference, ReferencingNote, RepointChoices, RewriteResult } from "../types";
+import type {
+	FileActions,
+	FoundReference,
+	ReferencingNote,
+	RepointChoices,
+	RewriteResult,
+} from "../types";
 import { UnlinkOnDeleteSettings } from "../settings";
 import { applyBodyEdits, compareKeys, editProperty } from "./edits";
 import { explicitAliasOf, subpathOf } from "./link";
@@ -16,6 +22,7 @@ export async function rewriteReferences(
 	notes: ReferencingNote[],
 	settings: UnlinkOnDeleteSettings,
 	repoints: RepointChoices = new Map(),
+	actions: FileActions = new Map(),
 ): Promise<RewriteResult> {
 	const result: RewriteResult = {
 		notesChanged: 0,
@@ -24,10 +31,24 @@ export async function rewriteReferences(
 		referencesRepointed: 0,
 	};
 
-	for (const note of notes) {
+	// Links the user chose to keep are left exactly as they are.
+	const rewritable = notes
+		.map((note) => ({
+			...note,
+			references: note.references.filter(
+				(reference) => actions.get(reference.targetPath) !== "keep",
+			),
+		}))
+		.filter((note) => note.references.length > 0);
+
+	for (const note of rewritable) {
 		const replacer = (reference: FoundReference) => {
 			const target = repoints.get(reference.targetPath);
-			if (!target) return replacementFor(reference, settings);
+			if (!target) {
+				const action = actions.get(reference.targetPath);
+				const mode = action === "strike" || action === "unlink" ? action : settings.mode;
+				return replacementFor(reference, { ...settings, mode });
+			}
 			result.referencesRepointed += 1;
 			return repointedLink(app, reference, target, note.file.path);
 		};

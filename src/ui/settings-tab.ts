@@ -42,9 +42,9 @@ export class UnlinkOnDeleteSettingTab extends PluginSettingTab {
 				heading: "Rewriting",
 				items: [
 					{
-						name: "What to leave behind",
-						desc: "How a link is rewritten once its target is gone.",
-						aliases: ["strikethrough", "plain text", "mode"],
+						name: "Default action",
+						desc: "How links are rewritten by default. The confirmation dialog starts on this choice and lets you change it for each file.",
+						aliases: ["strikethrough", "plain text", "mode", "leave behind"],
 						control: {
 							type: "dropdown",
 							key: "mode" satisfies SettingKey,
@@ -177,8 +177,10 @@ export class UnlinkOnDeleteSettingTab extends PluginSettingTab {
 		new Setting(containerEl).setName("Rewriting").setHeading();
 
 		new Setting(containerEl)
-			.setName("What to leave behind")
-			.setDesc("How a link is rewritten once its target is gone.")
+			.setName("Default action")
+			.setDesc(
+				"How links are rewritten by default. The confirmation dialog starts on this choice and lets you change it for each file.",
+			)
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("unlink", "Plain text, keeping what the link displayed")

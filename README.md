@@ -17,7 +17,7 @@ This plugin only ever touches links pointing at the file you just deleted, and o
 
 **Delete first, clean up after.** Delete a file however you normally do. The plugin finds every reference to it and rewrites each one. Deleting a folder covers the files inside it, and deleting several files at once is handled as a single pass.
 
-**Confirm before anything is deleted.** Use **Delete and clean up links** from a file's right-click menu, or the command *Delete current file and clean up links to it*. You see what points at the file, decide what happens to those links, and only then is the file deleted. Dismiss the dialog and nothing happens at all, neither the delete nor the edits.
+**Confirm before anything is deleted.** Use **Delete and clean up links** from a file's right-click menu, or the command *Delete current file and clean up links to it*. You see what points at the file, decide what happens to those links, and only then is the file deleted. Each deleted file gets one row where you choose: leave its links, unlink them, strike them through, or repoint them to another note (the arrow). The file is deleted whichever button you press; "Don't modify these links" skips the edits.
 
 The second path exists because Obsidian's own delete cannot be intercepted: `vault.on("delete")` fires once the file is already gone, and there is no cancellable pre-delete hook. So rather than pretend, the plugin offers a delete it owns end to end. It also ranks replacement notes better, since the file's own tags and links are still there to compare against instead of a best-effort copy of them.
 
@@ -31,7 +31,7 @@ Either way, it shows you what it is about to do first:
   media/research/Foo - bar2024.md  (1)
   ai_chats/notes/Reading log.md  (1)
 
-[ Unlink them ]   [ Leave them ]
+[[Old note]]  [ link ] [ unlink ] [ strike ] [ → ]        [Apply]  [Don't modify these links]
 ```
 
 ### What it can clean up
@@ -85,8 +85,8 @@ Properties are always left as plain text, since strikethrough is markup and woul
 | Clean up links on delete | on | Master switch |
 | Ask before rewriting | on | Turn off to rewrite silently with a notice |
 | Offer to repoint links | on | Adds the replacement-note picker to the dialog |
-| What to leave behind | Plain text | Plain text, or struck through and dated |
-| Date format | `YYYY-MM-DD` | Moment.js format, strikethrough mode only |
+| Default action | Plain text | Plain text, or struck through and dated. The dialog starts each file on this and lets you change it |
+| Date format | `YYYY-MM-DD` | Moment.js format, strikethrough only |
 | Embeds / Markdown links / Properties | on | Which reference kinds to include |
 | What to do with a property | Keep the text | Or drop the value from the property |
 | Folders to never rewrite | empty | One path per line, for templates and archives |

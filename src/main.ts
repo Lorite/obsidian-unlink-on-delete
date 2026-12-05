@@ -1,6 +1,6 @@
 import { Notice, Plugin, TAbstractFile, TFile, TFolder, debounce } from "obsidian";
 import type { CachedMetadata } from "obsidian";
-import type { RepointChoices, RewriteResult } from "./types";
+import type { FileActions, RepointChoices } from "./types";
 import { DEFAULT_SETTINGS, UnlinkOnDeleteSettings } from "./settings";
 import { findReferences } from "./core/scan";
 import { rewriteReferences } from "./core/rewrite";
@@ -88,6 +88,8 @@ export default class UnlinkOnDeletePlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const stored = (await this.loadData()) as Partial<UnlinkOnDeleteSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, stored ?? {});
+		// The retired "offer both options" value now just means the plain-text default.
+		if (this.settings.mode !== "strike") this.settings.mode = "unlink";
 	}
 
 	async saveSettings(): Promise<void> {
@@ -123,14 +125,16 @@ export default class UnlinkOnDeletePlugin extends Plugin {
 			if (notes.length === 0) return;
 
 			let repoints: RepointChoices = new Map();
+			let actions: FileActions = new Map();
 			if (this.settings.confirmBeforeRewriting) {
 				const modal = new ConfirmCleanupModal(this.app, deleted, notes, this.settings, caches);
 				const decision = await modal.openAndAwait();
 				if (!decision.confirmed) return;
 				repoints = decision.repoints;
+				actions = decision.actions;
 			}
 
-			const result = await rewriteReferences(this.app, notes, this.settings, repoints);
+			const result = await rewriteReferences(this.app, notes, this.settings, repoints, actions);
 			announce(result);
 		} catch (error) {
 			console.error("Unlink on delete: cleanup failed", error);

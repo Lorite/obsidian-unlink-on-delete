@@ -7,6 +7,7 @@ export type FrontmatterAction = "unlink" | "remove";
 export interface UnlinkOnDeleteSettings {
 	/** Master switch. When off, deletions are ignored entirely. */
 	enabled: boolean;
+	/** The action each deleted file starts on in the dialog, and the one used without it. */
 	mode: RewriteMode;
 	/** Moment.js format used by the strikethrough mode. */
 	dateFormat: string;
