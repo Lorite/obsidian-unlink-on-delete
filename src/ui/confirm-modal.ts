@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Modal, Setting, TFile } from "obsidian";
+import { App, ButtonComponent, Modal, Platform, Setting, TFile, setTooltip } from "obsidian";
 import type { CachedMetadata } from "obsidian";
 import type { CleanupDecision, ReferencingNote, RepointChoices } from "../types";
 import { UnlinkOnDeleteSettings } from "../settings";
@@ -64,7 +64,16 @@ export class ConfirmCleanupModal extends Modal {
 		const list = contentEl.createEl("ul", { cls: "unlink-on-delete-list" });
 		for (const note of this.notes.slice(0, MAX_LISTED)) {
 			const item = list.createEl("li");
-			item.createSpan({ cls: "unlink-on-delete-path", text: note.file.path });
+			const link = item.createEl("a", {
+				cls: "unlink-on-delete-path unlink-on-delete-open",
+				text: note.file.path,
+				attr: { href: "#" },
+			});
+			setTooltip(link, "Open in a new window");
+			link.addEventListener("click", (event) => {
+				event.preventDefault();
+				this.openNote(note.file);
+			});
 			item.createSpan({
 				cls: "unlink-on-delete-count",
 				text: ` (${note.references.length})`,
@@ -89,6 +98,16 @@ export class ConfirmCleanupModal extends Modal {
 		new ButtonComponent(buttons)
 			.setButtonText(this.pendingDelete ? "Cancel" : "Leave them")
 			.onClick(() => this.close());
+	}
+
+	/**
+	 * The modal's backdrop hides the main workspace, so a tab opened there would
+	 * be invisible until the dialog closes. A popout window stays visible beside
+	 * it. Mobile has no windows, so it gets a tab.
+	 */
+	private openNote(file: TFile): void {
+		const leaf = this.app.workspace.getLeaf(Platform.isDesktopApp ? "window" : "tab");
+		void leaf.openFile(file);
 	}
 
 	private renderRepointRows(contentEl: HTMLElement): void {
