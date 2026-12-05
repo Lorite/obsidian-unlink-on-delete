@@ -1,6 +1,12 @@
-import { App, ButtonComponent, Modal, Platform, Setting, TFile, setTooltip } from "obsidian";
+import { App, ButtonComponent, Modal, Platform, TFile, setIcon, setTooltip } from "obsidian";
 import type { CachedMetadata } from "obsidian";
-import type { CleanupDecision, ReferencingNote, RepointChoices } from "../types";
+import type {
+	CleanupDecision,
+	FileAction,
+	FileActions,
+	ReferencingNote,
+	RepointChoices,
+} from "../types";
 import { UnlinkOnDeleteSettings } from "../settings";
 import { suggestReplacements } from "../core/suggest";
 import { NotePickerModal } from "./note-picker";
@@ -8,16 +14,42 @@ import { NotePickerModal } from "./note-picker";
 /** How many notes to list before collapsing the rest into a summary line. */
 const MAX_LISTED = 40;
 
+interface Toggle {
+	action: FileAction;
+	label: string;
+	tooltip: string;
+	/** Lucide icon name. Absent for the arrow, which is plain text. */
+	icon?: string;
+}
+
+const TOGGLES: Toggle[] = [
+	{ action: "keep", label: "Leave this link as is", tooltip: "Leave this link as is", icon: "link-2" },
+	{
+		action: "unlink",
+		label: "Unlink",
+		tooltip: "Each link becomes plain text, keeping what it displayed.",
+		icon: "link-2-off",
+	},
+	{
+		action: "strike",
+		label: "Strike through",
+		tooltip: "Each link becomes struck-through text with today's date.",
+		icon: "strikethrough",
+	},
+	{ action: "repoint", label: "Repoint to…", tooltip: "Point the links at another note instead." },
+];
+
 /**
- * Ask before touching anyone's notes.
+ * Decide what happens to the links of each deleted file.
  *
- * Beyond confirming, this is where a deleted file's links can be pointed at a
- * different note instead of being unlinked, one deleted file at a time.
+ * Every deleted file gets one row with a single choice: leave its links alone,
+ * unlink them, strike them through, or point them at another note.
  */
 export class ConfirmCleanupModal extends Modal {
 	private resolve: ((decision: CleanupDecision) => void) | null = null;
 	private confirmed = false;
 	private repoints: RepointChoices = new Map();
+	private actions: FileActions = new Map();
 
 	constructor(
 		app: App,
@@ -29,6 +61,7 @@ export class ConfirmCleanupModal extends Modal {
 		private pendingDelete = false,
 	) {
 		super(app);
+		for (const file of deleted) this.actions.set(file.path, settings.mode);
 	}
 
 	openAndAwait(): Promise<CleanupDecision> {
@@ -40,8 +73,9 @@ export class ConfirmCleanupModal extends Modal {
 
 	onOpen(): void {
 		const only = this.deleted.length === 1 ? this.deleted[0] : undefined;
-		const what = only ? `"${only.basename}"` : `${this.deleted.length} files`;
-		this.setTitle(this.pendingDelete ? `Delete ${what}?` : `${what} deleted`);
+		this.setTitle(
+			only ? `"${only.basename}" was deleted` : `${this.deleted.length} files were deleted`,
+		);
 		this.render();
 	}
 
@@ -56,9 +90,7 @@ export class ConfirmCleanupModal extends Modal {
 			"notes",
 		)}`;
 		contentEl.createEl("p", {
-			text: this.pendingDelete
-				? `${where} point at it:`
-				: `${where} now point nowhere:`,
+			text: this.pendingDelete ? `${where} point at it:` : `${where} now point nowhere:`,
 		});
 
 		const list = contentEl.createEl("ul", { cls: "unlink-on-delete-list" });
@@ -83,21 +115,81 @@ export class ConfirmCleanupModal extends Modal {
 			list.createEl("li", { text: `and ${this.notes.length - MAX_LISTED} more…` });
 		}
 
-		if (this.settings.offerRepoint) this.renderRepointRows(contentEl);
+		const rows = contentEl.createDiv({ cls: "unlink-on-delete-rows" });
+		for (const file of this.deleted) this.renderRow(rows, file);
 
-		contentEl.createEl("p", { cls: "unlink-on-delete-hint", text: this.hintText() });
-
-		const buttons = contentEl.createDiv({ cls: "modal-button-container" });
-		new ButtonComponent(buttons)
-			.setButtonText(this.confirmLabel())
-			.setCta()
-			.onClick(() => {
-				this.confirmed = true;
-				this.close();
-			});
-		new ButtonComponent(buttons)
-			.setButtonText(this.pendingDelete ? "Cancel" : "Leave them")
+		const buttons = contentEl.createDiv({
+			cls: "modal-button-container unlink-on-delete-buttons",
+		});
+		const apply = new ButtonComponent(buttons).setButtonText("Apply").setCta().onClick(() => {
+			this.confirmed = true;
+			this.close();
+		});
+		setTooltip(apply.buttonEl, "Edits your notes and cannot be undone with Ctrl+Z.");
+		const leave = new ButtonComponent(buttons)
+			.setButtonText("Don't modify these links")
 			.onClick(() => this.close());
+		setTooltip(leave.buttonEl, "The file is deleted and the links stay as they are.");
+	}
+
+	private renderRow(parent: HTMLElement, file: TFile): void {
+		const current = this.actions.get(file.path);
+		const row = parent.createDiv({ cls: "unlink-on-delete-row" });
+		row.createDiv({ cls: "unlink-on-delete-name", text: `[[${file.basename}]]` });
+
+		const group = row.createDiv({ cls: "unlink-on-delete-toggles" });
+		group.setAttribute("role", "group");
+		group.setAttribute("aria-label", `What to do with links to ${file.basename}`);
+		const toggles = this.settings.offerRepoint
+			? TOGGLES
+			: TOGGLES.filter((toggle) => toggle.action !== "repoint");
+
+		for (const toggle of toggles) {
+			const active = toggle.action === current;
+			const button = group.createEl("button", {
+				cls: `unlink-on-delete-toggle${active ? " is-active" : ""}`,
+				attr: { type: "button", "aria-pressed": String(active), "aria-label": toggle.label },
+			});
+			if (toggle.icon) addIcon(button, toggle.icon);
+			else button.createSpan({ cls: "unlink-on-delete-arrow", text: "→" });
+			setTooltip(
+				button,
+				active && toggle.action === "repoint"
+					? "Click again to choose a different note."
+					: toggle.tooltip,
+			);
+			button.addEventListener("click", () => this.choose(file, toggle.action));
+		}
+
+		const target = this.repoints.get(file.path);
+		if (current === "repoint" && target) {
+			const link = row.createSpan({
+				cls: "unlink-on-delete-target",
+				text: `[[${target.basename}]]`,
+			});
+			setTooltip(link, target.path);
+		}
+	}
+
+	private choose(file: TFile, action: FileAction): void {
+		const current = this.actions.get(file.path);
+		if (action === "repoint") {
+			// Clicking the arrow again picks a different note.
+			const suggestions = suggestReplacements(
+				this.app,
+				file,
+				this.caches.get(file.path) ?? null,
+			);
+			new NotePickerModal(this.app, file.basename, suggestions, (picked) => {
+				this.repoints.set(file.path, picked);
+				this.actions.set(file.path, "repoint");
+				this.render();
+			}).open();
+			return;
+		}
+		if (current === action) return;
+		this.actions.set(file.path, action);
+		this.render();
 	}
 
 	/**
@@ -110,62 +202,46 @@ export class ConfirmCleanupModal extends Modal {
 		void leaf.openFile(file);
 	}
 
-	private renderRepointRows(contentEl: HTMLElement): void {
-		new Setting(contentEl).setName("Point the links somewhere else instead").setHeading();
-
-		for (const file of this.deleted) {
-			const chosen = this.repoints.get(file.path);
-			const setting = new Setting(contentEl)
-				.setName(file.basename)
-				.setDesc(chosen ? `Links will point at ${chosen.path}` : "Links will be cleaned up");
-
-			setting.addButton((button) =>
-				button.setButtonText(chosen ? "Change…" : "Repoint to…").onClick(() => {
-					new NotePickerModal(this.app, file.basename, suggestReplacements(this.app, file, this.caches.get(file.path) ?? null), (picked) => {
-						this.repoints.set(file.path, picked);
-						this.render();
-					}).open();
-				}),
-			);
-
-			if (chosen) {
-				setting.addExtraButton((button) =>
-					button
-						.setIcon("x")
-						.setTooltip("Clean up instead")
-						.onClick(() => {
-							this.repoints.delete(file.path);
-							this.render();
-						}),
-				);
-			}
-		}
-	}
-
-	private confirmLabel(): string {
-		if (this.pendingDelete) return "Delete and clean up";
-		if (this.repoints.size > 0) return "Apply";
-		return this.settings.mode === "strike" ? "Strike them through" : "Unlink them";
-	}
-
-	private hintText(): string {
-		const tail = this.pendingDelete
-			? " Nothing is deleted or edited unless you confirm, and the edits cannot be undone with Ctrl+Z."
-			: " This edits your notes and cannot be undone with Ctrl+Z.";
-		if (this.repoints.size > 0) {
-			return `Links to the notes above are repointed, the rest are cleaned up.${tail}`;
-		}
-		return this.settings.mode === "strike"
-			? `Each link becomes struck-through text with today's date.${tail}`
-			: `Each link becomes plain text, keeping what it displayed.${tail}`;
-	}
-
 	onClose(): void {
 		this.contentEl.empty();
-		const repoints: RepointChoices = this.confirmed ? this.repoints : new Map<string, TFile>();
-		this.resolve?.({ confirmed: this.confirmed, repoints });
+		// Closing without Apply leaves every link alone.
+		const repoints: RepointChoices = new Map();
+		if (this.confirmed) {
+			for (const [path, file] of this.repoints) {
+				if (this.actions.get(path) === "repoint") repoints.set(path, file);
+			}
+		}
+		this.resolve?.({ confirmed: this.confirmed, actions: this.actions, repoints });
 		this.resolve = null;
 	}
+}
+
+/** Lucide shapes for icons that older Obsidian builds do not bundle. */
+const FALLBACK_ICONS: Record<string, string[]> = {
+	"link-2-off": [
+		"M9 17H7A5 5 0 0 1 7 7",
+		"M15 7h2a5 5 0 0 1 4 8",
+		"M8 12h4",
+		"M2 2l20 20",
+	],
+};
+
+function addIcon(button: HTMLElement, icon: string): void {
+	setIcon(button, icon);
+	const paths = FALLBACK_ICONS[icon];
+	if (button.querySelector("svg") || !paths) return;
+	const svg = button.createSvg("svg", {
+		cls: "svg-icon",
+		attr: {
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "2",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+		},
+	});
+	for (const d of paths) svg.createSvg("path", { attr: { d } });
 }
 
 function countLabel(count: number, singular: string, plural: string): string {

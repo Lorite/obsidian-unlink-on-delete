@@ -34,9 +34,18 @@ export interface ReferencingNote {
  */
 export type RepointChoices = Map<string, TFile>;
 
+/** What to do with the links to one deleted file. */
+export type FileAction = "keep" | "unlink" | "strike" | "repoint";
+
+/** The action picked for each deleted file, keyed by its path. Absent means the default. */
+export type FileActions = Map<string, FileAction>;
+
 /** The outcome of the confirmation dialog. */
 export interface CleanupDecision {
+	/** False when the user chose to leave every link alone, or closed the dialog. */
 	confirmed: boolean;
+	/** What to do with the links to each deleted file, keyed by its path. */
+	actions: FileActions;
 	repoints: RepointChoices;
 }
 
